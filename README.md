@@ -27,6 +27,32 @@ Tryk på skærmen/MELLMRUM i hver instans for at handle med din rolle. Rangerens
 handling afvises, indtil magien har tændt noden — og begge spillere ser samme
 tilstand, fordi den deles over sync.
 
+## Pakning, CI og on-device (Jolla Phone 2026)
+
+Samme pipeline som Fastgrundr:
+
+- `rpm/` + `packaging/` — RPM-spec, launcher-indgang og ikon
+- `tools/build_rpm.sh` — bygger aarch64-RPM (Sailfish SDK `mb2`/`sfdk`, eller
+  generisk `rpmbuild`; artefakt lander i `build/`)
+- `.github/workflows/build-rpm.yml` — bygger + validerer ved hver push/PR til
+  `main` (aarch64-arch, AArch64-ELF, launcher-filer, og kører faktisk
+  `synergi_node --selftest` på aarch64-binæren under qemu); push til `main`
+  publicerer RPM'en på GitHub-releasen `latest`
+- `scripts/install.sh` / `scripts/on-device-check.sh` — on-device one-liners
+  (Málmfeida-stil): henter seneste release-RPM, installerer med
+  `devel-su pkcon`, kører selftest og laver en kopier-venlig PASS/FAIL-rapport
+
+På telefonen (én enkelt linje; vent på en bestemt version med `| sh -s -- 0.1.0`):
+
+```sh
+# hent scripts/on-device-check.sh fra raw.githubusercontent.com
+# (storefyr/Skyggelund-Saga, main) og pipe det til sh:
+#   curl -fsSL <raw-url>/scripts/on-device-check.sh | sh
+```
+
+Rapporten tjekker: `[synergi-selftest] OK` (regler 4/4 + loopback-transport),
+exit-kode 0 og ingen SIGSEGV.
+
 ## Licens
 
 GPLv3 — se [LICENSE](LICENSE).
