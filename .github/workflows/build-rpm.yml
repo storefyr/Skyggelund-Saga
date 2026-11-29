@@ -1,0 +1,101 @@
+# ============================================================================
+#  build-rpm.yml — automatisk aarch64-RPM-bygning for Skyggelund Saga
+#  (samme tilgang som Fastgrundr): hver push/PR til main bygger og validerer
+#  pakken; push til main publicerer den på GitHub-releasen "latest".
+#
+#  Validering inkluderer en ÆGTE kørsel af binærens --selftest under
+#  qemu-aarch64 (aarch64-BUILD uden aarch64-host).
+# ============================================================================
+name: Build aarch64 RPM
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  build-rpm:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Hent depotet
+        uses: actions/checkout@v4
+
+      - name: Installer amd64 byggeværktøjer + qemu-user
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc-aarch64-linux-gnu g++-aarch64-linux-gnu \
+            rpm rpm2cpio cpio pkgconf cmake make git file binutils \
+            qemu-user-static
+
+      - name: Hent arm64 SDL2 + runtime-libs som .deb'er til /opt/arm64-sysroot
+        run: |
+          sudo dpkg --add-architecture arm64
+          CODENAME="$(. /etc/os-release && echo "$VERSION_CODENAME")"
+          echo "deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports $CODENAME main universe" \
+            | sudo tee /etc/apt/sources.list.d/arm64-ports.list
+          sudo apt-get update \
+            -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/arm64-ports.list \
+            -o Dir::Etc::sourceparts=- \
+            -o APT::Get::List-Cleanup=0
+          mkdir -p /tmp/arm64-debs && cd /tmp/arm64-debs
+          apt-get download libsdl2-2.0-0:arm64 libsdl2-dev:arm64 \
+            libc6:arm64 libstdc++6:arm64 libgcc-s1:arm64
+          sudo mkdir -p /opt/arm64-sysroot
+          for d in /tmp/arm64-debs/*.deb; do sudo dpkg -x "$d" /opt/arm64-sysroot; done
+          # qemu -L forventer loaders under <sysroot>/lib
+          sudo mkdir -p /opt/arm64-sysroot/lib
+          sudo ln -sf usr/lib/aarch64-linux-gnu/ld-linux-aarch64.so.1 \
+            /opt/arm64-sysroot/lib/ld-linux-aarch64.so.1
+          ls /opt/arm64-sysroot/usr/include/SDL2/SDL.h
+          ls /opt/arm64-sysroot/usr/lib/aarch64-linux-gnu/libSDL2.so
+
+      - name: Byg aarch64-RPM (version fra rpm/*.spec)
+        run: |
+          VERSION="$(sed -n 's/^Version:[[:space:]]*//p' rpm/*.spec | head -n 1)"
+          echo "Bygger version $VERSION"
+          RPM_BUILD_CMAKE_ARGS="-DCMAKE_TOOLCHAIN_FILE=$PWD/cmake/aarch64-cross.toolchain.cmake" \
+            ./tools/build_rpm.sh "$VERSION"
+
+      - name: Valider RPM (arkitektur + ELF + filer)
+        run: |
+          RPM_FILE="$(ls build/*.aarch64.rpm)"
+          echo "Validerer $RPM_FILE"
+          rpm -qp --info "$RPM_FILE" | grep -q "Architecture: aarch64"
+          rpm -qpl "$RPM_FILE" | grep -q "/usr/bin/synergi_node"
+          rpm -qpl "$RPM_FILE" | grep -q "/usr/share/applications/skyggelund-synergi-node.desktop"
+          rm -rf /tmp/rpmx && mkdir -p /tmp/rpmx && cd /tmp/rpmx
+          rpm2cpio "$GITHUB_WORKSPACE/$RPM_FILE" | cpio -idm --quiet
+          readelf -h /tmp/rpmx/usr/bin/synergi_node | grep -q "Machine:.*AArch64"
+          echo "Validering OK: aarch64-RPM med launcher-indgang"
+
+      - name: Kør synergi-selftest på aarch64-binæren under qemu
+        run: |
+          # binæren blev udpakket fra RPM'en i /tmp/rpmx i forrige trin
+          qemu-aarch64-static -L /opt/arm64-sysroot /tmp/rpmx/usr/bin/synergi_node --selftest \
+            | tee /tmp/selftest.log
+          grep -q "synergi-selftest\] OK" /tmp/selftest.log
+          echo "qemu-selftest OK på aarch64"
+
+      - name: Upload byggeartefakt
+        uses: actions/upload-artifact@v4
+        with:
+          name: skyggelund-synergi-node-aarch64-rpm
+          path: build/*.aarch64.rpm
+          retention-days: 30
+
+      - name: Publicer RPM på release "latest" (kun push til main)
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create latest \
+              --title "skyggelund-synergi-node — seneste build" \
+              --notes "Automatisk bygget fra commit ${GITHUB_SHA} — aarch64-RPM til Jolla Phone 2026" \
+              build/*.aarch64.rpm \
+              --repo "$GITHUB_REPOSITORY" \
+            || gh release upload latest build/*.aarch64.rpm --clobber --repo "$GITHUB_REPOSITORY"

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Skyggelund Synergi
+GenericName=Synergi-node PoC
+Comment=Vis rolle-synergi i Skyggelund Saga: Mørk Magi tænder noden, Natur-rangeren får den til at gro
+Exec=/usr/bin/synergi_node --host
+Icon=skyggelund-synergi-node
+Terminal=false
+Categories=Game;Development;
+StartupNotify=false

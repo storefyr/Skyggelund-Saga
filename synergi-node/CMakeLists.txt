@@ -29,3 +29,6 @@ target_link_libraries(synergi_node PRIVATE PkgConfig::SDL2)
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
   target_compile_options(synergi_node PRIVATE -Wall -Wextra -Wpedantic)
 endif()
+
+# Installation (bruges af RPM-spec'ens %install)
+install(TARGETS synergi_node RUNTIME DESTINATION bin)
