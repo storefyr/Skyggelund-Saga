@@ -93,7 +93,7 @@ jobs:
       - name: Kør synergi-selftest på aarch64-binæren under qemu
         run: |
           # binæren blev udpakket fra RPM'en i /tmp/rpmx i forrige trin
-          qemu-aarch64-static -L /opt/arm64-sysroot /tmp/rpmx/usr/bin/synergi_node --selftest \
+          qemu-aarch64-static -L /opt/arm64-sysroot /tmp/rpmx/usr/bin/synergi_node --selftest 2>&1 \
             | tee /tmp/selftest.log
           grep -q "synergi-selftest\] OK" /tmp/selftest.log
           echo "qemu-selftest OK på aarch64"
