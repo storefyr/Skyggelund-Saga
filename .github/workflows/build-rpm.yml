@@ -43,14 +43,25 @@ jobs:
             -o Dir::Etc::sourceparts=- \
             -o APT::Get::List-Cleanup=0
           mkdir -p /tmp/arm64-debs && cd /tmp/arm64-debs
-          apt-get download libsdl2-2.0-0:arm64 libsdl2-dev:arm64 \
+          # --download-only med fuld afhængighedsløsning (ikke apt-get download),
+          # så qemu-kørslen senere kan loade libSDL2's fulde NEEDED-kæde
+          apt-get install --download-only -y --no-install-recommends \
+            libsdl2-2.0-0:arm64 libsdl2-dev:arm64 \
             libc6:arm64 libstdc++6:arm64 libgcc-s1:arm64
           sudo mkdir -p /opt/arm64-sysroot
           for d in /tmp/arm64-debs/*.deb; do sudo dpkg -x "$d" /opt/arm64-sysroot; done
-          # qemu -L forventer loaders under <sysroot>/lib
+          # qemu -L forventer loader under <sysroot>/lib/ld-linux-aarch64.so.1.
+          # Pakken ligger enten i lib/aarch64-linux-gnu (Debian) eller
+          # usr/lib/aarch64-linux-gnu (Ubuntu usr-merge) — link til den der findes.
           sudo mkdir -p /opt/arm64-sysroot/lib
-          sudo ln -sf usr/lib/aarch64-linux-gnu/ld-linux-aarch64.so.1 \
-            /opt/arm64-sysroot/lib/ld-linux-aarch64.so.1
+          if [ -e /opt/arm64-sysroot/lib/aarch64-linux-gnu/ld-linux-aarch64.so.1 ]; then
+            sudo ln -sf aarch64-linux-gnu/ld-linux-aarch64.so.1 \
+              /opt/arm64-sysroot/lib/ld-linux-aarch64.so.1
+          else
+            sudo ln -sf ../usr/lib/aarch64-linux-gnu/ld-linux-aarch64.so.1 \
+              /opt/arm64-sysroot/lib/ld-linux-aarch64.so.1
+          fi
+          ls -la /opt/arm64-sysroot/lib/ld-linux-aarch64.so.1
           ls /opt/arm64-sysroot/usr/include/SDL2/SDL.h
           ls /opt/arm64-sysroot/usr/lib/aarch64-linux-gnu/libSDL2.so
 
