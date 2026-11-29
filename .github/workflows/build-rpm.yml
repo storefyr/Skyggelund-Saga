@@ -46,11 +46,13 @@ jobs:
           # Fuld afhængighedsløsning for arm64-kæden — men mod en TOM dpkg-status,
           # så resolveren ikke kolliderer med runnerens installerede amd64-pakker.
           # (sudo pga. dpkg-locken; --download-only installerer intet.)
+          # -dev-pakken hentes uden afhængigheder (dens -dev-kæde bryder
+          # resolution); kun runtime-kæden løses fuldt — mod tom dpkg-status.
+          apt-get download libsdl2-dev:arm64
           touch /tmp/empty-dpkg-status
           sudo apt-get -o Dir::State::status=/tmp/empty-dpkg-status \
             install --download-only -y --no-install-recommends \
-            libsdl2-2.0-0:arm64 libsdl2-dev:arm64 \
-            libc6:arm64 libstdc++6:arm64 libgcc-s1:arm64
+            libsdl2-2.0-0:arm64 libc6:arm64 libstdc++6:arm64 libgcc-s1:arm64
           sudo mkdir -p /opt/arm64-sysroot
           for d in /tmp/arm64-debs/*.deb; do sudo dpkg -x "$d" /opt/arm64-sysroot; done
           # qemu -L forventer loader under <sysroot>/lib/ld-linux-aarch64.so.1.
