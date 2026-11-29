@@ -43,17 +43,18 @@ jobs:
             -o Dir::Etc::sourceparts=- \
             -o APT::Get::List-Cleanup=0
           mkdir -p /tmp/arm64-debs && cd /tmp/arm64-debs
-          # Fuld afhængighedsløsning for arm64-kæden — men mod en TOM dpkg-status,
-          # så resolveren ikke kolliderer med runnerens installerede amd64-pakker.
-          # (sudo pga. dpkg-locken; --download-only installerer intet.)
-          # -dev-pakken hentes uden afhængigheder (dens -dev-kæde bryder
-          # resolution); kun runtime-kæden løses fuldt — mod tom dpkg-status.
-          apt-get download libsdl2-dev:arm64
-          touch /tmp/empty-dpkg-status
-          sudo apt-get -o Dir::State::status=/tmp/empty-dpkg-status \
-            install --download-only -y --no-install-recommends \
-            libsdl2-2.0-0:arm64 libc6:arm64 libstdc++6:arm64 libgcc-s1:arm64
-          sudo mkdir -p /opt/arm64-sysroot
+          # Lukningen beregnes med apt-cache depends --recurse og hentes med
+          # apt-get download (som ikke kører resolver/Breaks — den fejler på
+          # multiarch på runneren). :arm64 tilføjes kun til navne uden arkitektur.
+          CLOSURE=$(apt-cache depends --recurse --no-recommends --no-suggests \
+              --no-conflicts --no-breaks --no-replaces --no-enhances \
+              libsdl2-2.0-0:arm64 libc6:arm64 libstdc++6:arm64 libgcc-s1:arm64 2>/dev/null \
+            | grep -E '^[a-zA-Z0-9]' | grep -vE '<|>|\|' | sed -E 's/:amd64$//' \
+            | awk '{ if ($0 !~ /:/) print $0 ":arm64"; else print $0 }' | sort -u)
+          for p in $CLOSURE libsdl2-dev:arm64; do
+            apt-get download "$p" 2>/dev/null || apt-get download "${p%:arm64}" 2>/dev/null || true
+          done
+          ls *.deb | wc -l
           for d in /tmp/arm64-debs/*.deb; do sudo dpkg -x "$d" /opt/arm64-sysroot; done
           # qemu -L forventer loader under <sysroot>/lib/ld-linux-aarch64.so.1.
           # Pakken ligger enten i lib/aarch64-linux-gnu (Debian) eller
